@@ -1,6 +1,7 @@
 (function () {
   const root = document.documentElement;
   const themeToggle = document.getElementById('theme-toggle');
+  const adminBtn = document.getElementById('admin-btn');
   const printBtn = document.getElementById('btn-print');
   const yearEl = document.getElementById('year');
   const searchInput = document.getElementById('issue-search');
@@ -15,6 +16,24 @@
   const modalClose = document.getElementById('modal-close');
   const issueForm = document.getElementById('issue-form');
   const deleteBtn = document.getElementById('btn-delete-issue');
+
+  // Admin modal elements
+  const adminModal = document.getElementById('admin-modal');
+  const adminModalClose = document.getElementById('admin-modal-close');
+  const adminLoginView = document.getElementById('admin-login-view');
+  const adminDashView = document.getElementById('admin-dash-view');
+  const adminLoginBtn = document.getElementById('admin-login-btn');
+  const adminLoginError = document.getElementById('admin-login-error');
+  const adminPassInput = document.getElementById('admin-pass');
+  const adminAddIssueBtn = document.getElementById('admin-add-issue');
+  const adminImportBtn = document.getElementById('admin-import');
+  const adminExportBtn = document.getElementById('admin-export');
+  const adminPassCurrent = document.getElementById('admin-pass-current');
+  const adminPassNew = document.getElementById('admin-pass-new');
+  const adminPassNew2 = document.getElementById('admin-pass-new2');
+  const adminPassMsg = document.getElementById('admin-pass-msg');
+  const adminChangePassBtn = document.getElementById('admin-change-pass');
+  const adminLogoutBtn = document.getElementById('admin-logout');
 
   // Set current year in footer
   if (yearEl) {
@@ -67,6 +86,8 @@
 
   // --- Troubleshooting Hub Logic ---
   const STORAGE_KEY = 'm365_issues_v1';
+  const ADMIN_PASS_KEY = 'm365_admin_pass_v1';
+  const ADMIN_SESSION_KEY = 'm365_admin_session_v1';
 
   /** @typedef {{ id: string, title: string, category: string, description: string, steps: string[], tags: string[], refs?: { label: string, url: string }[] }} Issue */
 
@@ -217,6 +238,7 @@
   let activeCategory = 'all';
   let query = '';
   let editingId = null;
+  let isAdmin = Boolean(sessionStorage.getItem(ADMIN_SESSION_KEY));
 
   const normalize = (s) => (s || '').toLowerCase();
 
@@ -302,6 +324,7 @@
       } catch {}
     });
     editBtn?.addEventListener('click', () => {
+      if (!isAdmin) return;
       openModalForEdit(id);
     });
   }
@@ -386,6 +409,7 @@
 
   // Wire modal events
   addIssueBtn?.addEventListener('click', openModalForAdd);
+  addIssueBtn?.addEventListener('click', () => { if (!isAdmin) return; });
   modalClose?.addEventListener('click', closeModal);
   modal?.addEventListener('click', (e) => {
     const target = e.target;
@@ -431,8 +455,9 @@
     closeModal();
   });
 
-  // Import/Export
+  // Import/Export (guarded by admin)
   exportBtn?.addEventListener('click', () => {
+    if (!isAdmin) return;
     const blob = new Blob([JSON.stringify(issues, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -445,6 +470,7 @@
   });
 
   importBtn?.addEventListener('click', () => {
+    if (!isAdmin) return;
     importFileInput?.click();
   });
   importFileInput?.addEventListener('change', () => {
@@ -473,5 +499,104 @@
       importFileInput.value = '';
     };
     reader.readAsText(file);
+  });
+
+  // --- Admin authentication & dashboard ---
+  function getStoredAdminPass() {
+    const existing = localStorage.getItem(ADMIN_PASS_KEY);
+    if (existing) return existing;
+    // Initialize default passcode if not set
+    const defaultPass = 'admin123';
+    localStorage.setItem(ADMIN_PASS_KEY, defaultPass);
+    return defaultPass;
+  }
+
+  function setAdminActive(active) {
+    isAdmin = active;
+    if (active) sessionStorage.setItem(ADMIN_SESSION_KEY, '1');
+    else sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    // Toggle UI affordances
+    if (active) document.body.classList.add('admin-active');
+    else document.body.classList.remove('admin-active');
+    // Re-render to ensure edit buttons handlers respect admin
+    renderIssues();
+  }
+
+  // Initialize admin UI state on load
+  if (isAdmin) {
+    document.body.classList.add('admin-active');
+  }
+
+  function openAdminModal() {
+    if (!adminModal) return;
+    adminModal.removeAttribute('hidden');
+    // Choose view
+    if (isAdmin) {
+      adminLoginView?.setAttribute('hidden', '');
+      adminDashView?.removeAttribute('hidden');
+    } else {
+      adminDashView?.setAttribute('hidden', '');
+      adminLoginView?.removeAttribute('hidden');
+      adminPassInput?.focus();
+    }
+  }
+  function closeAdminModal() {
+    if (!adminModal) return;
+    adminModal.setAttribute('hidden', '');
+    adminLoginError?.setAttribute('hidden', '');
+    adminPassMsg?.setAttribute('hidden', '');
+    if (adminPassInput) adminPassInput.value = '';
+    if (adminPassCurrent) adminPassCurrent.value = '';
+    if (adminPassNew) adminPassNew.value = '';
+    if (adminPassNew2) adminPassNew2.value = '';
+  }
+
+  adminBtn?.addEventListener('click', openAdminModal);
+  adminModalClose?.addEventListener('click', closeAdminModal);
+  adminModal?.addEventListener('click', (e) => {
+    const target = e.target;
+    if (target?.dataset?.close === 'admin-modal') closeAdminModal();
+  });
+
+  adminLoginBtn?.addEventListener('click', () => {
+    const pass = adminPassInput?.value || '';
+    const stored = getStoredAdminPass();
+    if (pass && pass === stored) {
+      setAdminActive(true);
+      adminLoginError?.setAttribute('hidden', '');
+      // Switch to dashboard view
+      adminLoginView?.setAttribute('hidden', '');
+      adminDashView?.removeAttribute('hidden');
+    } else {
+      adminLoginError?.removeAttribute('hidden');
+    }
+  });
+
+  adminAddIssueBtn?.addEventListener('click', () => { if (isAdmin) openModalForAdd(); });
+  adminImportBtn?.addEventListener('click', () => { if (isAdmin) importBtn?.click(); });
+  adminExportBtn?.addEventListener('click', () => { if (isAdmin) exportBtn?.click(); });
+
+  adminChangePassBtn?.addEventListener('click', () => {
+    const curr = adminPassCurrent?.value || '';
+    const next = adminPassNew?.value || '';
+    const next2 = adminPassNew2?.value || '';
+    const stored = getStoredAdminPass();
+    if (!curr || !next || next !== next2 || curr !== stored) {
+      adminPassMsg && (adminPassMsg.textContent = 'Failed to change passcode. Check inputs.');
+      adminPassMsg?.removeAttribute('hidden');
+      return;
+    }
+    localStorage.setItem(ADMIN_PASS_KEY, next);
+    adminPassMsg && (adminPassMsg.textContent = 'Passcode updated.');
+    adminPassMsg?.removeAttribute('hidden');
+    // Clear inputs
+    if (adminPassCurrent) adminPassCurrent.value = '';
+    if (adminPassNew) adminPassNew.value = '';
+    if (adminPassNew2) adminPassNew2.value = '';
+  });
+
+  adminLogoutBtn?.addEventListener('click', () => {
+    setAdminActive(false);
+    closeAdminModal();
   });
 })();
