@@ -44,6 +44,22 @@
       <!-- Hero -->
       <section id="home" class="section hero">
         <div class="container hero-inner">
+          <!-- Runner game at the very top -->
+          <div class="runner-card card">
+            <div id="runner" class="runner" aria-label="Endless runner game">
+              <canvas id="runner-canvas" aria-label="Runner game canvas"></canvas>
+              <div class="runner-ui">
+                <div class="runner-top">
+                  <div class="runner-score" aria-live="polite">
+                    <span id="runner-score">00000</span>
+                    <span id="runner-hi" class="runner-hi" hidden>HI <span id="runner-hi-score">00000</span></span>
+                  </div>
+                  <button id="runner-restart" class="btn small" type="button" hidden>Restart</button>
+                </div>
+                <div id="runner-help" class="runner-help muted">Press Space/ArrowUp or tap to jump</div>
+              </div>
+            </div>
+          </div>
           <div class="hero-text">
             <p class="eyebrow">Technical Lead</p>
             <h1 class="title">Fahim <span class="accent">Nzeyimana</span></h1>
@@ -51,7 +67,8 @@
             <div class="hero-actions">
               <a class="btn primary" href="mailto:fahimnzeimana@gmail.com">Email me</a>
               <a class="btn outline" href="tel:+250784635998">Call: +250 784 635 998</a>
-              <button id="btn-print" class="btn ghost" type="button">Download CV (PDF)</button>
+              <a id="btn-cv" class="btn ghost" href="assets/cv.pdf" download hidden>Download CV (PDF)</a>
+              <button id="btn-print" class="btn ghost" type="button">Save as PDF (Print)</button>
             </div>
             <ul class="quick-facts">
               <li>📍 Kigali, Rwanda</li>

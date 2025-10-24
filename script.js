@@ -3,6 +3,7 @@
   const themeToggle = document.getElementById('theme-toggle');
   const adminBtn = document.getElementById('admin-btn');
   const printBtn = document.getElementById('btn-print');
+  const cvBtn = document.getElementById('btn-cv');
   const yearEl = document.getElementById('year');
   const searchInput = document.getElementById('issue-search');
   const issueListEl = document.getElementById('issue-list');
@@ -34,6 +35,285 @@
   const adminPassMsg = document.getElementById('admin-pass-msg');
   const adminChangePassBtn = document.getElementById('admin-change-pass');
   const adminLogoutBtn = document.getElementById('admin-logout');
+
+  // --- Runner game (Chrome Dino-style) ---
+  const runnerEl = document.getElementById('runner');
+  const canvas = /** @type {HTMLCanvasElement|null} */ (document.getElementById('runner-canvas'));
+  const restartBtn = document.getElementById('runner-restart');
+  const scoreEl = document.getElementById('runner-score');
+  const hiWrapEl = document.getElementById('runner-hi');
+  const hiScoreEl = document.getElementById('runner-hi-score');
+  const helpEl = document.getElementById('runner-help');
+
+  const RUNNER_HI_KEY = 'runner_hi_v1';
+
+  /** @type {ReturnType<typeof requestAnimationFrame>|null} */
+  let rafId = null;
+  let lastTs = 0;
+  let running = false;
+  let gameOver = false;
+  let speed = 360; // pixels per second
+  let spawnMinMs = 650;
+  let spawnMaxMs = 1400;
+  let spawnTimer = 0;
+  let score = 0;
+  let hiScore = Number(localStorage.getItem(RUNNER_HI_KEY) || 0);
+
+  // Scene metrics (recomputed on resize)
+  let width = 0;
+  let height = 0;
+  let groundY = 0;
+
+  // Player
+  const player = {
+    x: 48,
+    y: 0, // top-left
+    w: 44,
+    h: 44,
+    vy: 0,
+    isOnGround: true,
+  };
+
+  // Obstacles
+  /** @type {{x:number,y:number,w:number,h:number}[]} */
+  let obstacles = [];
+
+  function getCanvasColor() {
+    const styles = getComputedStyle(document.documentElement);
+    const text = styles.getPropertyValue('--text').trim() || '#e5e7eb';
+    const muted = styles.getPropertyValue('--muted').trim() || '#94a3b8';
+    return { text, muted };
+  }
+
+  function resizeCanvas() {
+    if (!canvas || !runnerEl) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = runnerEl.getBoundingClientRect();
+    width = Math.max(320, Math.floor(rect.width));
+    height = Math.max(140, Math.floor(rect.height));
+    // Set internal resolution for crispness
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    groundY = height - 22; // ground baseline
+    // Keep player on ground when resizing
+    if (player.isOnGround) player.y = groundY - player.h;
+  }
+
+  function resetGame() {
+    running = false;
+    gameOver = false;
+    lastTs = 0;
+    speed = 360;
+    spawnMinMs = 650;
+    spawnMaxMs = 1400;
+    spawnTimer = 0;
+    score = 0;
+    obstacles = [];
+    player.y = groundY - player.h;
+    player.vy = 0;
+    player.isOnGround = true;
+    updateScoreUi();
+    hide(restartBtn);
+    show(helpEl);
+    loopStart();
+  }
+
+  function updateScoreUi() {
+    if (scoreEl) scoreEl.textContent = pad5(Math.floor(score));
+    if (hiScoreEl) hiScoreEl.textContent = pad5(Math.floor(hiScore));
+    if (hiScore > 0) show(hiWrapEl);
+  }
+
+  function pad5(n) {
+    const s = String(n);
+    return s.length >= 5 ? s.slice(-5) : '0'.repeat(5 - s.length) + s;
+  }
+
+  function show(el) { if (el) el.removeAttribute('hidden'); }
+  function hide(el) { if (el) el?.setAttribute('hidden', ''); }
+
+  function startIfIdle() {
+    if (gameOver) return;
+    if (!running) {
+      running = true;
+      hide(helpEl);
+    } else if (player.isOnGround) {
+      // jump if already running
+      jump();
+    }
+  }
+
+  function jump() {
+    if (!player.isOnGround) return;
+    player.vy = -900; // jump impulse
+    player.isOnGround = false;
+  }
+
+  function spawnObstacle() {
+    const h = randRange(34, 54);
+    const w = randRange(16, 28);
+    obstacles.push({ x: width + w, y: groundY - h, w, h });
+  }
+
+  function update(dt) {
+    // Increase difficulty
+    speed += dt * 12; // gradual speed up
+    spawnMinMs = Math.max(420, spawnMinMs - dt * 40);
+    spawnMaxMs = Math.max(900, spawnMaxMs - dt * 40);
+
+    // Player physics
+    player.vy += 2400 * dt; // gravity
+    player.y += player.vy * dt;
+    if (player.y >= groundY - player.h) {
+      player.y = groundY - player.h;
+      player.vy = 0;
+      player.isOnGround = true;
+    }
+
+    // Obstacles
+    obstacles.forEach((o) => { o.x -= speed * dt; });
+    obstacles = obstacles.filter((o) => o.x + o.w > -8);
+
+    // Spawn
+    spawnTimer -= dt * 1000;
+    if (spawnTimer <= 0) {
+      spawnObstacle();
+      spawnTimer = randRange(spawnMinMs, spawnMaxMs);
+    }
+
+    // Collision
+    for (let o of obstacles) {
+      if (rectsOverlap(player.x, player.y, player.w, player.h, o.x, o.y, o.w, o.h)) {
+        endGame();
+        break;
+      }
+    }
+
+    // Score
+    score += dt * 10; // 10 points per second
+    if (score > hiScore) {
+      hiScore = Math.floor(score);
+      localStorage.setItem(RUNNER_HI_KEY, String(hiScore));
+    }
+    updateScoreUi();
+  }
+
+  function draw() {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const { text, muted } = getCanvasColor();
+
+    // Clear
+    ctx.clearRect(0, 0, width, height);
+
+    // Ground line
+    ctx.strokeStyle = muted;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY + 0.5);
+    ctx.lineTo(width, groundY + 0.5);
+    ctx.stroke();
+
+    // Player (simple dino silhouette)
+    ctx.fillStyle = text;
+    roundRect(ctx, player.x, player.y, player.w, player.h, 6, true);
+    // Eye
+    ctx.fillStyle = '#00000033';
+    ctx.fillRect(player.x + player.w - 12, player.y + 10, 6, 6);
+
+    // Obstacles (cacti)
+    ctx.fillStyle = text;
+    for (let o of obstacles) {
+      roundRect(ctx, o.x, o.y, o.w, o.h, 4, true);
+      // small arm
+      ctx.fillRect(o.x + o.w * 0.2, o.y + o.h * 0.35, o.w * 0.6, 4);
+    }
+  }
+
+  function endGame() {
+    running = false;
+    gameOver = true;
+    show(restartBtn);
+  }
+
+  function loopStart() {
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(loop);
+  }
+  function loop(ts) {
+    rafId = requestAnimationFrame(loop);
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000); // clamp to 50ms
+    lastTs = ts;
+    if (running) update(dt);
+    draw();
+  }
+
+  function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  }
+  function randRange(min, max) { return Math.random() * (max - min) + min; }
+
+  function roundRect(ctx, x, y, w, h, r, fill) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    if (fill) ctx.fill(); else ctx.stroke();
+  }
+
+  function onKeyDown(e) {
+    if (e.repeat) return;
+    if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) {
+      e.preventDefault();
+      if (!running) startIfIdle();
+      else jump();
+    } else if (e.code === 'ArrowDown') {
+      // quick drop
+      if (!player.isOnGround) player.vy += 600;
+    }
+  }
+  function onPointerDown() {
+    if (!running) startIfIdle();
+    else jump();
+  }
+
+  function onRestart() {
+    resetGame();
+  }
+
+  if (canvas && runnerEl) {
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+    // Also react to theme changes for colors
+    const observer = new MutationObserver(() => { /* redraw to reflect theme */ draw(); });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+    document.addEventListener('keydown', onKeyDown);
+    runnerEl.addEventListener('pointerdown', onPointerDown);
+    restartBtn?.addEventListener('click', onRestart);
+
+    hide(restartBtn);
+    updateScoreUi();
+    loopStart();
+    // Pause when hidden to save CPU
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) running = false;
+    });
+  }
 
   // Set current year in footer
   if (yearEl) {
@@ -81,6 +361,21 @@
   printBtn?.addEventListener('click', () => {
     window.print();
   });
+
+  // Detect and enable CV download if present
+  (function initCvDownload() {
+    if (!cvBtn) return;
+    const url = cvBtn.getAttribute('href');
+    if (!url) return;
+    // Probe existence
+    fetch(url, { method: 'HEAD' }).then((res) => {
+      if (res.ok) {
+        cvBtn.removeAttribute('hidden');
+      }
+    }).catch(() => {
+      // ignore
+    });
+  })();
 
   initTheme();
 
@@ -599,4 +894,16 @@
     setAdminActive(false);
     closeAdminModal();
   });
+
+  // --- Scroll reveal animations ---
+  (function initReveal() {
+    const candidates = Array.from(document.querySelectorAll('.section h2, .card, .timeline-item, .issues-grid, .contact-card'));
+    candidates.forEach((el) => el.classList.add('reveal'));
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) entry.target.classList.add('reveal-visible');
+      });
+    }, { threshold: 0.12 });
+    candidates.forEach((el) => io.observe(el));
+  })();
 })();
