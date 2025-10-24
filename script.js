@@ -1075,4 +1075,406 @@
     }, { threshold: 0.12 });
     candidates.forEach((el) => io.observe(el));
   })();
+
+  // --- Certifications Carousel & Admin ---
+  const CERTS_KEY = 'portfolio_certs_v1';
+  const AI_PROVIDER_KEY = 'ai_provider_v1';
+  const AI_OPENAI_KEY = 'ai_openai_key_v1';
+  const AI_OPENAI_MODEL_KEY = 'ai_openai_model_v1';
+
+  /** @typedef {{ id: string, title: string, issuer?: string, date?: string, description?: string, tags?: string[], link?: string, attachment?: { name: string, mime: string, dataUrl: string } }} Cert */
+
+  // Elements
+  const certsTrack = document.getElementById('certs-track');
+  const certsPrevBtn = document.getElementById('certs-prev');
+  const certsNextBtn = document.getElementById('certs-next');
+  const addCertBtn = document.getElementById('btn-add-cert');
+  const importCertsBtn = document.getElementById('btn-import-certs');
+  const exportCertsBtn = document.getElementById('btn-export-certs');
+  const importCertsFile = document.getElementById('import-certs-file');
+
+  const certModal = document.getElementById('cert-modal');
+  const certModalTitle = document.getElementById('cert-modal-title');
+  const certModalClose = document.getElementById('cert-modal-close');
+  const certForm = document.getElementById('cert-form');
+  const certDeleteBtn = document.getElementById('btn-delete-cert');
+  const aiSuggestBtn = document.getElementById('btn-ai-suggest-cert');
+
+  // AI settings in Admin modal
+  const aiProviderSel = document.getElementById('ai-provider');
+  const aiOpenAiKeyInput = document.getElementById('ai-openai-key');
+  const aiOpenAiModelInput = document.getElementById('ai-openai-model');
+  const aiSettingsMsg = document.getElementById('ai-settings-msg');
+  const aiSaveBtn = document.getElementById('ai-save-settings');
+  const aiTestBtn = document.getElementById('ai-test-settings');
+
+  /** @type {Cert[]} */
+  let certs = [];
+  let editingCertId = null;
+
+  function loadCerts() {
+    try {
+      const raw = localStorage.getItem(CERTS_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    const seeded = getSeedCerts();
+    localStorage.setItem(CERTS_KEY, JSON.stringify(seeded));
+    return seeded;
+  }
+
+  function saveCerts(next) {
+    localStorage.setItem(CERTS_KEY, JSON.stringify(next));
+  }
+
+  function getSeedCerts() {
+    return [
+      {
+        id: cryptoRandomId(),
+        title: 'Certificate of Recognition — Microsoft 365 Line of Business',
+        issuer: 'Tek Experts Rwanda',
+        date: '2024-01-01',
+        tags: ['Microsoft 365'],
+      },
+      {
+        id: cryptoRandomId(),
+        title: 'Microsoft 365 Technical Concierge Product Training',
+        issuer: 'Microsoft',
+        date: '2023-01-01',
+        tags: ['Microsoft 365', 'Training'],
+      },
+      {
+        id: cryptoRandomId(),
+        title: 'React JS Training',
+        issuer: 'SolvIt Rwanda',
+        date: '2022-01-01',
+        tags: ['React', 'JavaScript'],
+      },
+      {
+        id: cryptoRandomId(),
+        title: 'Huawei Seeds for the Future — Cloud Computing, 5G, AI',
+        issuer: 'Huawei',
+        date: '2022-01-01',
+        tags: ['Cloud', '5G', 'AI'],
+      },
+      {
+        id: cryptoRandomId(),
+        title: 'User Interface Design Workshop — Figma, Photoshop, Web Design',
+        issuer: 'Workshop',
+        date: '2022-01-01',
+        tags: ['Figma', 'Photoshop', 'Web Design'],
+      },
+      {
+        id: cryptoRandomId(),
+        title: 'Product Development & Innovation',
+        issuer: 'ACCES Rwanda',
+        date: '2022-01-01',
+        tags: ['Product', 'Innovation'],
+      },
+    ];
+  }
+
+  function renderCerts() {
+    if (!certsTrack) return;
+    if (!certs || certs.length === 0) {
+      certsTrack.innerHTML = '<div class="empty-state">No certifications yet.</div>';
+      return;
+    }
+    certsTrack.innerHTML = certs.map(certToHtml).join('');
+    certs.forEach((c) => attachCertHandlers(c.id));
+  }
+
+  function certToHtml(c) {
+    const tags = (c.tags || []).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('');
+    const metaParts = [c.issuer || null, formatDate(c.date)].filter(Boolean).join(' · ');
+    const hasImage = c.attachment && c.attachment.mime.startsWith('image/');
+    const isPdf = c.attachment && c.attachment.mime === 'application/pdf';
+    const attachHtml = c.attachment
+      ? (hasImage
+        ? `<img class="cert-thumb" src="${c.attachment.dataUrl}" alt="${escapeHtml(c.title)} thumbnail" />`
+        : `<div class="cert-attachment">📄 <a class="cert-link" href="${c.attachment.dataUrl}" target="_blank" rel="noopener" download="${encodeURIComponent(c.attachment.name)}">View PDF</a></div>`)
+      : '';
+    const linkHtml = c.link ? `<a class="cert-link" href="${encodeURI(c.link)}" target="_blank" rel="noopener">Open link</a>` : '';
+    return `
+      <article class="cert-card" id="cert-${c.id}">
+        <div>
+          <h3 class="cert-title">${escapeHtml(c.title)}</h3>
+          <div class="cert-meta">${escapeHtml(metaParts)}</div>
+        </div>
+        ${c.description ? `<div class="cert-body">${escapeHtml(c.description)}</div>` : ''}
+        ${tags ? `<div class="cert-tags">${tags}</div>` : ''}
+        ${attachHtml}
+        <div class="cert-actions">
+          ${linkHtml}
+          <button class="small-btn" data-action="edit" data-id="${c.id}">Edit</button>
+        </div>
+      </article>
+    `;
+  }
+
+  function attachCertHandlers(id) {
+    const rootEl = document.getElementById(`cert-${id}`);
+    if (!rootEl) return;
+    const editBtn = rootEl.querySelector('[data-action="edit"]');
+    editBtn?.addEventListener('click', () => {
+      if (!isAdmin) return;
+      openCertModalForEdit(id);
+    });
+  }
+
+  function openCertModal() {
+    certModal?.removeAttribute('hidden');
+  }
+  function closeCertModal() {
+    certModal?.setAttribute('hidden', '');
+    certForm?.reset();
+    editingCertId = null;
+    certDeleteBtn?.setAttribute('hidden', '');
+  }
+  function openCertModalForAdd() {
+    if (!certModalTitle) return;
+    certModalTitle.textContent = 'Add certificate';
+    openCertModal();
+  }
+  function openCertModalForEdit(id) {
+    if (!certModalTitle || !certForm) return;
+    const c = certs.find((x) => x.id === id);
+    if (!c) return;
+    editingCertId = id;
+    certModalTitle.textContent = 'Edit certificate';
+    certForm.elements['id'].value = c.id;
+    certForm.elements['title'].value = c.title || '';
+    certForm.elements['issuer'].value = c.issuer || '';
+    certForm.elements['date'].value = c.date || '';
+    certForm.elements['description'].value = c.description || '';
+    certForm.elements['tags'].value = (c.tags || []).join(', ');
+    certForm.elements['link'].value = c.link || '';
+    certDeleteBtn?.removeAttribute('hidden');
+    openCertModal();
+  }
+
+  function onCertFormSubmit(e) {
+    e.preventDefault();
+    const form = e.target;
+    const data = new FormData(form);
+    const id = (data.get('id') || '').toString();
+    const title = (data.get('title') || '').toString().trim();
+    const issuer = (data.get('issuer') || '').toString().trim();
+    const date = (data.get('date') || '').toString();
+    const description = (data.get('description') || '').toString().trim();
+    const tags = (data.get('tags') || '').toString().split(',').map((s) => s.trim()).filter(Boolean);
+    const link = (data.get('link') || '').toString().trim();
+    /** @type {File|null} */
+    const file = form.elements['file']?.files?.[0] || null;
+    if (!title) return;
+
+    const current = editingCertId && id === editingCertId ? certs.find((x) => x.id === id) : null;
+    const persist = (attachment) => {
+      if (editingCertId && id === editingCertId) {
+        certs = certs.map((c) => c.id === id ? { ...c, title, issuer, date, description, tags, link, attachment: attachment ?? c.attachment } : c);
+      } else {
+        const next = { id: cryptoRandomId(), title, issuer, date, description, tags, link };
+        if (attachment) next.attachment = attachment;
+        certs = [next, ...certs];
+      }
+      saveCerts(certs);
+      renderCerts();
+      closeCertModal();
+    };
+
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result?.toString() || '';
+        const attachment = { name: file.name, mime: file.type || 'application/octet-stream', dataUrl };
+        persist(attachment);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      // Keep existing attachment if editing, otherwise none
+      persist(null);
+    }
+  }
+
+  function onCertDelete() {
+    if (!editingCertId) return;
+    certs = certs.filter((c) => c.id !== editingCertId);
+    saveCerts(certs);
+    renderCerts();
+    closeCertModal();
+  }
+
+  function onCertsPrev() {
+    if (!certsTrack) return;
+    certsTrack.scrollBy({ left: -certsTrack.clientWidth, behavior: 'smooth' });
+  }
+  function onCertsNext() {
+    if (!certsTrack) return;
+    certsTrack.scrollBy({ left: certsTrack.clientWidth, behavior: 'smooth' });
+  }
+
+  function onCertsKey(e) {
+    if (!certsTrack) return;
+    if (e.key === 'ArrowRight') onCertsNext();
+    else if (e.key === 'ArrowLeft') onCertsPrev();
+  }
+
+  // Import/Export
+  function exportCerts() {
+    if (!isAdmin) return;
+    const blob = new Blob([JSON.stringify(certs, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'certifications.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function importCertsClick() { if (isAdmin) importCertsFile?.click(); }
+  function importCertsChanged() {
+    const file = importCertsFile?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        if (Array.isArray(parsed)) {
+          const normalized = parsed.map((c) => ({
+            id: c.id || cryptoRandomId(),
+            title: String(c.title || 'Untitled'),
+            issuer: c.issuer ? String(c.issuer) : undefined,
+            date: c.date ? String(c.date) : undefined,
+            description: c.description ? String(c.description) : undefined,
+            tags: Array.isArray(c.tags) ? c.tags.map(String) : [],
+            link: c.link ? String(c.link) : undefined,
+            attachment: c.attachment && c.attachment.dataUrl ? {
+              name: String(c.attachment.name || 'attachment'),
+              mime: String(c.attachment.mime || 'application/octet-stream'),
+              dataUrl: String(c.attachment.dataUrl)
+            } : undefined,
+          }));
+          certs = normalized;
+          saveCerts(certs);
+          renderCerts();
+        }
+      } catch {}
+      if (importCertsFile) importCertsFile.value = '';
+    };
+    reader.readAsText(file);
+  }
+
+  // AI settings helpers
+  function loadAiSettingsIntoUi() {
+    if (!aiProviderSel) return;
+    aiProviderSel.value = localStorage.getItem(AI_PROVIDER_KEY) || 'none';
+    if (aiOpenAiKeyInput) aiOpenAiKeyInput.value = localStorage.getItem(AI_OPENAI_KEY) || '';
+    if (aiOpenAiModelInput) aiOpenAiModelInput.value = localStorage.getItem(AI_OPENAI_MODEL_KEY) || 'gpt-4o-mini';
+  }
+  function saveAiSettings() {
+    if (!aiProviderSel) return;
+    localStorage.setItem(AI_PROVIDER_KEY, aiProviderSel.value || 'none');
+    if (aiOpenAiKeyInput) localStorage.setItem(AI_OPENAI_KEY, aiOpenAiKeyInput.value || '');
+    if (aiOpenAiModelInput) localStorage.setItem(AI_OPENAI_MODEL_KEY, aiOpenAiModelInput.value || 'gpt-4o-mini');
+    if (aiSettingsMsg) { aiSettingsMsg.textContent = 'AI settings saved.'; aiSettingsMsg.removeAttribute('hidden'); setTimeout(() => aiSettingsMsg.setAttribute('hidden', ''), 1500); }
+  }
+  async function testAiSettings() {
+    if (!aiProviderSel) return;
+    const provider = aiProviderSel.value || 'none';
+    if (provider !== 'openai') { if (aiSettingsMsg) { aiSettingsMsg.textContent = 'No provider configured.'; aiSettingsMsg.removeAttribute('hidden'); } return; }
+    const key = aiOpenAiKeyInput?.value || '';
+    const model = aiOpenAiModelInput?.value || 'gpt-4o-mini';
+    try {
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${key}`,
+        },
+        body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Reply with: OK' }], max_tokens: 3, temperature: 0 }),
+      });
+      if (res.ok) {
+        if (aiSettingsMsg) { aiSettingsMsg.textContent = 'AI test succeeded.'; aiSettingsMsg.removeAttribute('hidden'); setTimeout(() => aiSettingsMsg.setAttribute('hidden', ''), 1500); }
+      } else {
+        if (aiSettingsMsg) { aiSettingsMsg.textContent = 'AI test failed.'; aiSettingsMsg.removeAttribute('hidden'); }
+      }
+    } catch {
+      if (aiSettingsMsg) { aiSettingsMsg.textContent = 'AI test failed (network).'; aiSettingsMsg.removeAttribute('hidden'); }
+    }
+  }
+
+  async function aiSuggestForCert() {
+    const provider = (aiProviderSel?.value || localStorage.getItem(AI_PROVIDER_KEY) || 'none');
+    if (provider !== 'openai') return;
+    const key = aiOpenAiKeyInput?.value || localStorage.getItem(AI_OPENAI_KEY) || '';
+    const model = aiOpenAiModelInput?.value || localStorage.getItem(AI_OPENAI_MODEL_KEY) || 'gpt-4o-mini';
+    if (!key) return;
+    if (!certForm) return;
+    const title = certForm.elements['title']?.value || '';
+    const issuer = certForm.elements['issuer']?.value || '';
+    const description = certForm.elements['description']?.value || '';
+    const prompt = `Given a certification entry with title "${title}" and issuer "${issuer}", write a concise 1-2 sentence summary and propose up to 5 short, lowercase tags. Return JSON with keys: description, tags (array).`;
+    try {
+      aiSuggestBtn && (aiSuggestBtn.textContent = 'AI…');
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+        body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2 }),
+      });
+      const json = await res.json();
+      const content = json.choices?.[0]?.message?.content || '';
+      let parsed = null;
+      try { parsed = JSON.parse(content); } catch {}
+      if (parsed && typeof parsed === 'object') {
+        if (parsed.description && !description) certForm.elements['description'].value = parsed.description;
+        if (Array.isArray(parsed.tags)) certForm.elements['tags'].value = parsed.tags.join(', ');
+      }
+    } catch {}
+    finally {
+      aiSuggestBtn && (aiSuggestBtn.textContent = 'AI suggest');
+    }
+  }
+
+  function formatDate(iso) {
+    if (!iso) return '';
+    try {
+      const d = new Date(iso);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    } catch { return iso; }
+  }
+
+  // Wire cert UI if present
+  if (certsTrack) {
+    certs = loadCerts();
+    renderCerts();
+    certsTrack.addEventListener('keydown', onCertsKey);
+  }
+  certsPrevBtn?.addEventListener('click', onCertsPrev);
+  certsNextBtn?.addEventListener('click', onCertsNext);
+  addCertBtn?.addEventListener('click', () => { if (isAdmin) openCertModalForAdd(); });
+  exportCertsBtn?.addEventListener('click', exportCerts);
+  importCertsBtn?.addEventListener('click', importCertsClick);
+  importCertsFile?.addEventListener('change', importCertsChanged);
+
+  certModalClose?.addEventListener('click', closeCertModal);
+  certModal?.addEventListener('click', (e) => {
+    const target = e.target; if (target?.dataset?.close === 'cert-modal') closeCertModal();
+  });
+  certForm?.addEventListener('submit', onCertFormSubmit);
+  certDeleteBtn?.addEventListener('click', onCertDelete);
+  aiSuggestBtn?.addEventListener('click', aiSuggestForCert);
+
+  // Load AI settings into Admin modal when opened
+  if (adminBtn) {
+    adminBtn.addEventListener('click', () => {
+      // Delay to allow modal to mount
+      setTimeout(loadAiSettingsIntoUi, 0);
+    });
+  }
+  aiSaveBtn?.addEventListener('click', saveAiSettings);
+  aiTestBtn?.addEventListener('click', testAiSettings);
 })();

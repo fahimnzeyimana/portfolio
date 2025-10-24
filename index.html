@@ -274,14 +274,73 @@
       <section id="certifications" class="section">
         <div class="container">
           <h2>Certifications</h2>
-          <ul class="cert-list">
-            <li>Certificate of Recognition — Microsoft 365 Line of Business, Tek Experts Rwanda (01/01/2024)</li>
-            <li>Microsoft 365 Technical Concierge Product Training (01/01/2023)</li>
-            <li>React JS Training — SolvIt Rwanda (01/01/2022)</li>
-            <li>Huawei Seeds for the Future — Cloud Computing, 5G, AI (01/01/2022)</li>
-            <li>User Interface Design Workshop — Figma, Photoshop, Web Design (01/01/2022)</li>
-            <li>Product Development & Innovation — ACCES Rwanda (01/01/2022)</li>
-          </ul>
+          <div class="certs-carousel card">
+            <div class="carousel-top">
+              <div class="carousel-actions admin-only">
+                <button id="btn-add-cert" class="btn primary small" type="button">Add certificate</button>
+                <button id="btn-import-certs" class="btn outline small" type="button">Import JSON</button>
+                <button id="btn-export-certs" class="btn outline small" type="button">Export JSON</button>
+                <input id="import-certs-file" type="file" accept="application/json,.json" hidden />
+              </div>
+              <div class="carousel-nav">
+                <button id="certs-prev" class="icon-btn" aria-label="Previous">←</button>
+                <button id="certs-next" class="icon-btn" aria-label="Next">→</button>
+              </div>
+            </div>
+            <div id="certs-track" class="certs-track" tabindex="0" aria-label="Certifications carousel"></div>
+          </div>
+
+          <!-- Modal for Add/Edit Certificate -->
+          <div id="cert-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="cert-modal-title" hidden>
+            <div class="modal-backdrop" data-close="cert-modal"></div>
+            <div class="modal-card card">
+              <header class="modal-header">
+                <h3 id="cert-modal-title">Add certificate</h3>
+                <button id="cert-modal-close" class="icon-btn" aria-label="Close modal" title="Close">✕</button>
+              </header>
+              <form id="cert-form" class="form-grid">
+                <input type="hidden" name="id" />
+                <div class="field">
+                  <label for="c-title">Title</label>
+                  <input id="c-title" name="title" type="text" required />
+                </div>
+                <div class="field">
+                  <label for="c-issuer">Issuer / Organization</label>
+                  <input id="c-issuer" name="issuer" type="text" placeholder="Microsoft, Tek Experts, SolvIt..." />
+                </div>
+                <div class="field">
+                  <label for="c-date">Date</label>
+                  <input id="c-date" name="date" type="date" />
+                </div>
+                <div class="field">
+                  <label for="c-description">Description</label>
+                  <textarea id="c-description" name="description" rows="3" placeholder="Short summary (optional)"></textarea>
+                </div>
+                <div class="field">
+                  <label for="c-tags">Tags (comma separated)</label>
+                  <input id="c-tags" name="tags" type="text" placeholder="Microsoft 365, Azure, AI" />
+                </div>
+                <div class="field">
+                  <label for="c-link">External link (optional)</label>
+                  <input id="c-link" name="link" type="url" placeholder="https://..." />
+                </div>
+                <div class="field">
+                  <label for="c-file">Attachment (PDF or image)</label>
+                  <input id="c-file" name="file" type="file" accept="application/pdf,image/*" />
+                  <p class="muted">Small files recommended. Large files may not save in your browser storage.</p>
+                </div>
+                <div class="modal-actions" style="justify-content: space-between; align-items: center;">
+                  <div>
+                    <button type="button" id="btn-ai-suggest-cert" class="btn admin-only" title="Use AI to suggest summary and tags">AI suggest</button>
+                  </div>
+                  <div>
+                    <button type="submit" class="btn primary">Save</button>
+                    <button type="button" id="btn-delete-cert" class="btn danger" hidden>Delete</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -395,6 +454,29 @@
                   <button id="admin-export" class="btn outline" type="button">Export JSON</button>
                 </div>
                 <hr />
+              <div class="form-grid">
+                <div class="field">
+                  <label for="ai-provider">AI Provider</label>
+                  <select id="ai-provider">
+                    <option value="none">None</option>
+                    <option value="openai">OpenAI</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ai-openai-key">OpenAI API Key</label>
+                  <input id="ai-openai-key" type="password" placeholder="sk-..." autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="ai-openai-model">OpenAI Model</label>
+                  <input id="ai-openai-model" type="text" placeholder="gpt-4o-mini" />
+                </div>
+                <p id="ai-settings-msg" class="muted" hidden></p>
+                <div class="modal-actions" style="justify-content:flex-start; gap: 8px;">
+                  <button id="ai-save-settings" class="btn" type="button">Save AI settings</button>
+                  <button id="ai-test-settings" class="btn outline" type="button">Test</button>
+                </div>
+              </div>
+              <hr />
                 <div class="field">
                   <label for="admin-pass-current">Current passcode</label>
                   <input id="admin-pass-current" type="password" autocomplete="current-password" />
