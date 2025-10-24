@@ -1066,7 +1066,7 @@
 
   // --- Scroll reveal animations ---
   (function initReveal() {
-    const candidates = Array.from(document.querySelectorAll('.section h2, .card, .timeline-item, .issues-grid, .contact-card'));
+    const candidates = Array.from(document.querySelectorAll('.hero-text, .section h2, .card, .timeline-item, .issues-grid, .contact-card'));
     candidates.forEach((el) => el.classList.add('reveal'));
     const io = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
