@@ -64,6 +64,10 @@
   let height = 0;
   let groundY = 0;
 
+  // Parallax + animation state
+  let animTime = 0; // seconds
+  const parallax = { far: 0, mid: 0, near: 0 };
+
   // Player
   const player = {
     x: 48,
@@ -75,8 +79,12 @@
   };
 
   // Obstacles
-  /** @type {{x:number,y:number,w:number,h:number}[]} */
+  /** @type {{x:number,y:number,w:number,h:number,type?:'rock'|'bamboo'}[]} */
   let obstacles = [];
+
+  function getTheme() {
+    return (document.documentElement.getAttribute('data-theme') || 'light');
+  }
 
   function getCanvasColor() {
     const styles = getComputedStyle(document.documentElement);
@@ -117,6 +125,8 @@
     player.y = groundY - player.h;
     player.vy = 0;
     player.isOnGround = true;
+    animTime = 0;
+    parallax.far = parallax.mid = parallax.near = 0;
     updateScoreUi();
     hide(restartBtn);
     show(helpEl);
@@ -155,9 +165,16 @@
   }
 
   function spawnObstacle() {
-    const h = randRange(34, 54);
-    const w = randRange(16, 28);
-    obstacles.push({ x: width + w, y: groundY - h, w, h });
+    const type = Math.random() < 0.55 ? 'rock' : 'bamboo';
+    if (type === 'rock') {
+      const h = randRange(16, 28);
+      const w = randRange(24, 40);
+      obstacles.push({ x: width + w, y: groundY - h, w, h, type });
+    } else {
+      const h = randRange(48, 74);
+      const w = randRange(10, 16);
+      obstacles.push({ x: width + w, y: groundY - h, w, h, type });
+    }
   }
 
   function update(dt) {
@@ -165,6 +182,12 @@
     speed += dt * 12; // gradual speed up
     spawnMinMs = Math.max(420, spawnMinMs - dt * 40);
     spawnMaxMs = Math.max(900, spawnMaxMs - dt * 40);
+
+    // Animation and parallax drift
+    animTime += dt * Math.min(2.2, 0.9 + speed / 600);
+    parallax.far = (parallax.far + dt * speed * 0.05) % (width || 1);
+    parallax.mid = (parallax.mid + dt * speed * 0.12) % (width || 1);
+    parallax.near = (parallax.near + dt * speed * 0.22) % (width || 1);
 
     // Player physics
     player.vy += 2400 * dt; // gravity
@@ -208,9 +231,19 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const { text, muted } = getCanvasColor();
+    const theme = getTheme();
 
-    // Clear
+    // Clear and sky
     ctx.clearRect(0, 0, width, height);
+    drawSky(ctx, theme);
+
+    // Parallax Rwanda mountain ranges
+    const farColor = theme === 'dark' ? 'rgba(148,163,184,0.20)' : 'rgba(30,41,59,0.08)';
+    const midColor = theme === 'dark' ? 'rgba(100,116,139,0.26)' : 'rgba(30,41,59,0.12)';
+    const nearColor = theme === 'dark' ? 'rgba(71,85,105,0.30)' : 'rgba(30,41,59,0.18)';
+    drawMountainLayer(ctx, width, height, groundY - 80, 180, 36, parallax.far, farColor);
+    drawMountainLayer(ctx, width, height, groundY - 56, 140, 52, parallax.mid, midColor);
+    drawMountainLayer(ctx, width, height, groundY - 36, 110, 40, parallax.near, nearColor);
 
     // Ground line
     ctx.strokeStyle = muted;
@@ -220,19 +253,13 @@
     ctx.lineTo(width, groundY + 0.5);
     ctx.stroke();
 
-    // Player (simple dino silhouette)
-    ctx.fillStyle = text;
-    roundRect(ctx, player.x, player.y, player.w, player.h, 6, true);
-    // Eye
-    ctx.fillStyle = '#00000033';
-    ctx.fillRect(player.x + player.w - 12, player.y + 10, 6, 6);
+    // Player (stylized gorilla)
+    drawGorilla(ctx, player.x, player.y, player.w, player.h, animTime, text, theme, player.isOnGround ? 0 : (groundY - (player.y + player.h)));
 
-    // Obstacles (cacti)
-    ctx.fillStyle = text;
+    // Obstacles (rocks and bamboo)
     for (let o of obstacles) {
-      roundRect(ctx, o.x, o.y, o.w, o.h, 4, true);
-      // small arm
-      ctx.fillRect(o.x + o.w * 0.2, o.y + o.h * 0.35, o.w * 0.6, 4);
+      if (o.type === 'bamboo') drawBamboo(ctx, o.x, o.y, o.w, o.h, text, theme);
+      else drawRock(ctx, o.x, o.y, o.w, o.h, text, theme);
     }
   }
 
@@ -273,6 +300,148 @@
     ctx.lineTo(x, y + radius);
     ctx.quadraticCurveTo(x, y, x + radius, y);
     if (fill) ctx.fill(); else ctx.stroke();
+  }
+
+  function drawSky(ctx, theme) {
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    if (theme === 'dark') {
+      grad.addColorStop(0, 'rgba(2,6,23,0.85)');
+      grad.addColorStop(1, 'rgba(15,23,42,0.85)');
+    } else {
+      grad.addColorStop(0, 'rgba(190,227,248,0.65)');
+      grad.addColorStop(1, 'rgba(240,249,255,0.65)');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  function drawMountainLayer(ctx, w, h, baseY, spacing, peakH, offset, color) {
+    const startX = -((offset % spacing) + spacing);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(startX, baseY);
+    for (let x = startX; x <= w + spacing * 2; x += spacing) {
+      const peakX = x + spacing * 0.5;
+      ctx.lineTo(peakX, baseY - peakH);
+      ctx.lineTo(x + spacing, baseY);
+    }
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawShadow(ctx, x, y, w, groundDist, theme) {
+    if (groundDist <= 0) return;
+    const scale = Math.max(0.6, 1 - groundDist / 120);
+    const shadowW = w * 1.2 * scale;
+    const shadowH = 6 * scale;
+    const cx = x + w * 0.5;
+    ctx.save();
+    ctx.fillStyle = theme === 'dark' ? 'rgba(0,0,0,0.25)' : 'rgba(0,0,0,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(cx, groundY - 2, shadowW, shadowH, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawGorilla(ctx, x, y, w, h, t, color, theme, groundDist) {
+    // subtle bob when running on ground
+    const bob = (Math.sin(t * 12) * (player.isOnGround ? 1.4 : 0.6));
+    const baseX = x;
+    const baseY = y + bob;
+
+    // Shadow while airborne
+    drawShadow(ctx, x, y, w, groundDist, theme);
+
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+
+    // Body
+    const bodyW = w * 0.72;
+    const bodyH = h * 0.78;
+    const bodyX = baseX + w * 0.18;
+    const bodyY = baseY + h * 0.22;
+    roundRect(ctx, bodyX, bodyY, bodyW, bodyH, 10, true);
+
+    // Head
+    const headR = Math.min(w, h) * 0.28;
+    const headCx = baseX + w * 0.35;
+    const headCy = baseY + h * 0.28;
+    ctx.beginPath();
+    ctx.arc(headCx, headCy, headR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Face mask subtle lighter/darker area
+    ctx.fillStyle = theme === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)';
+    roundRect(ctx, headCx - headR * 0.6, headCy - headR * 0.35, headR * 1.2, headR * 0.9, 8, true);
+
+    // Eye
+    ctx.fillStyle = theme === 'dark' ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.6)';
+    ctx.beginPath();
+    ctx.arc(headCx + headR * 0.2, headCy - headR * 0.08, headR * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Arms swing
+    const swing = Math.sin(t * 12) * (player.isOnGround ? 10 : 5);
+    ctx.fillStyle = color;
+    ctx.save();
+    ctx.translate(bodyX + bodyW * 0.18, bodyY + bodyH * 0.45);
+    ctx.rotate((-18 + swing) * Math.PI / 180);
+    roundRect(ctx, -6, -6, 12, bodyH * 0.55, 6, true);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(bodyX + bodyW * 0.82, bodyY + bodyH * 0.45);
+    ctx.rotate((18 - swing) * Math.PI / 180);
+    roundRect(ctx, -6, -6, 12, bodyH * 0.55, 6, true);
+    ctx.restore();
+
+    // Legs simple
+    const legLift = Math.abs(Math.sin(t * 12)) * (player.isOnGround ? 5 : 2);
+    roundRect(ctx, bodyX + bodyW * 0.2, bodyY + bodyH - 2 - legLift, 10, h * 0.3, 5, true);
+    roundRect(ctx, bodyX + bodyW * 0.62, bodyY + bodyH - 2 - (6 - legLift), 10, h * 0.3, 5, true);
+
+    ctx.restore();
+  }
+
+  function drawRock(ctx, x, y, w, h, color, theme) {
+    ctx.save();
+    ctx.fillStyle = theme === 'dark' ? 'rgba(226,232,240,0.9)' : 'rgba(51,65,85,0.85)';
+    const r = Math.min(6, w * 0.3, h * 0.5);
+    roundRect(ctx, x, y, w, h, r, true);
+    // facets
+    ctx.fillStyle = theme === 'dark' ? 'rgba(148,163,184,0.6)' : 'rgba(100,116,139,0.4)';
+    const fx = x + w * 0.15;
+    const fy = y + h * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(fx, fy);
+    ctx.lineTo(fx + w * 0.35, fy + h * 0.1);
+    ctx.lineTo(fx + w * 0.1, fy + h * 0.45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBamboo(ctx, x, y, w, h, color, theme) {
+    ctx.save();
+    // stalk
+    ctx.fillStyle = theme === 'dark' ? 'rgba(34,197,94,0.85)' : 'rgba(16,185,129,0.85)';
+    roundRect(ctx, x + w * 0.25, y, w * 0.5, h, 4, true);
+    // nodes
+    ctx.fillStyle = theme === 'dark' ? 'rgba(21,128,61,0.9)' : 'rgba(5,122,85,0.9)';
+    for (let yy = y + 8; yy < y + h; yy += 14) {
+      ctx.fillRect(x + w * 0.18, yy, w * 0.64, 3);
+    }
+    // leaves
+    ctx.fillStyle = theme === 'dark' ? 'rgba(74,222,128,0.9)' : 'rgba(34,197,94,0.9)';
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.5, y + h * 0.25);
+    ctx.quadraticCurveTo(x + w * 1.3, y + h * 0.1, x + w * 0.9, y + h * 0.35);
+    ctx.quadraticCurveTo(x + w * 0.95, y + h * 0.38, x + w * 0.5, y + h * 0.25);
+    ctx.fill();
+    ctx.restore();
   }
 
   function onKeyDown(e) {
