@@ -3,6 +3,18 @@
   const themeToggle = document.getElementById('theme-toggle');
   const printBtn = document.getElementById('btn-print');
   const yearEl = document.getElementById('year');
+  const searchInput = document.getElementById('issue-search');
+  const issueListEl = document.getElementById('issue-list');
+  const filterChips = Array.from(document.querySelectorAll('.filter-chip'));
+  const addIssueBtn = document.getElementById('btn-add-issue');
+  const importBtn = document.getElementById('btn-import');
+  const exportBtn = document.getElementById('btn-export');
+  const importFileInput = document.getElementById('import-file');
+  const modal = document.getElementById('issue-modal');
+  const modalTitle = document.getElementById('issue-modal-title');
+  const modalClose = document.getElementById('modal-close');
+  const issueForm = document.getElementById('issue-form');
+  const deleteBtn = document.getElementById('btn-delete-issue');
 
   // Set current year in footer
   if (yearEl) {
@@ -52,4 +64,414 @@
   });
 
   initTheme();
+
+  // --- Troubleshooting Hub Logic ---
+  const STORAGE_KEY = 'm365_issues_v1';
+
+  /** @typedef {{ id: string, title: string, category: string, description: string, steps: string[], tags: string[], refs?: { label: string, url: string }[] }} Issue */
+
+  /** @returns {Issue[]} */
+  const loadIssues = () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    // Seed with defaults on first load
+    const seeded = getSeedIssues();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
+    return seeded;
+  };
+
+  /** @param {Issue[]} issues */
+  const saveIssues = (issues) => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(issues));
+  };
+
+  /** @returns {Issue[]} */
+  function getSeedIssues() {
+    return [
+      {
+        id: cryptoRandomId(),
+        title: 'Outlook not syncing new emails',
+        category: 'Outlook',
+        description: 'User reports Outlook desktop not receiving new emails while OWA shows latest messages.',
+        steps: [
+          'Check service health for Exchange Online incidents.',
+          'Verify Cached Exchange Mode is enabled and profile is online.',
+          'Run: outlook.exe /safe and disable problematic add-ins.',
+          'Repair mailbox profile: Control Panel → Mail → Profiles.',
+          'Reset OST by closing Outlook and renaming .ost file.',
+        ],
+        tags: ['sync', 'cache', 'profile', 'ost'],
+        refs: [
+          { label: 'Microsoft Docs — Fix sync issues', url: 'https://learn.microsoft.com/outlook/troubleshoot' },
+        ],
+      },
+      {
+        id: cryptoRandomId(),
+        title: 'Teams sign-in loop or white screen',
+        category: 'Teams',
+        description: 'Teams desktop app stuck on loading or keeps asking to sign in repeatedly.',
+        steps: [
+          'Check service health for Microsoft Teams.',
+          'Clear Teams cache: %AppData%/Microsoft/Teams and relaunch.',
+          'Ensure WebView2 is installed and up-to-date.',
+          'Validate Entra ID device compliance and Conditional Access.',
+          'Try web client to isolate device/app issue.',
+        ],
+        tags: ['signin', 'white-screen', 'cache', 'webview2', 'conditional-access'],
+      },
+      {
+        id: cryptoRandomId(),
+        title: 'OneDrive not syncing — status stuck',
+        category: 'OneDrive',
+        description: 'User has items pending sync with exclamation icon; changes not uploading.',
+        steps: [
+          'Check if Known Folder Move is enabled and healthy.',
+          'Sign out and back in to OneDrive client.',
+          'Reset OneDrive: onedrive.exe /reset, then start OneDrive.',
+          'Exclude long path or invalid characters; ensure path < 400 chars.',
+          'Review disk space and filesystem permissions.',
+        ],
+        tags: ['sync', 'kfm', 'reset', 'path-length'],
+      },
+      {
+        id: cryptoRandomId(),
+        title: 'SharePoint access denied for user',
+        category: 'SharePoint',
+        description: 'User cannot access SharePoint site despite being in group.',
+        steps: [
+          'Confirm site permissions and group membership are synced.',
+          'Re-check Conditional Access policies and location/device filters.',
+          'Review Entra ID sign-in logs for policy results.',
+          'Test direct file URL vs. site URL.',
+        ],
+        tags: ['permissions', 'conditional-access', 'entra-id'],
+      },
+      {
+        id: cryptoRandomId(),
+        title: 'Exchange mailbox full: send/receive fails',
+        category: 'Exchange',
+        description: 'Mailbox has exceeded quota; sending and receiving blocked.',
+        steps: [
+          'Increase quota or move to higher license SKU.',
+          'Enable archive mailbox and turn on auto-expanding archive.',
+          'Create retention policy to move old items to archive.',
+          'Instruct user to empty Deleted Items and Junk.',
+        ],
+        tags: ['quota', 'archive', 'retention'],
+      },
+      {
+        id: cryptoRandomId(),
+        title: 'License assignment blocked by conflicting services',
+        category: 'Licensing',
+        description: 'Assigning license fails due to service plan conflicts or org-wide limits.',
+        steps: [
+          'Check available licenses and service plans in M365 Admin Center.',
+          'Disable conflicting service plans and re-assign.',
+          'Use PowerShell to assign granular service plans.',
+        ],
+        tags: ['license', 'service-plan', 'conflict'],
+      },
+      {
+        id: cryptoRandomId(),
+        title: 'MFA prompts every sign-in (Entra ID)',
+        category: 'Entra ID',
+        description: 'User sees MFA at every login despite “remember” setting.',
+        steps: [
+          'Enforce device registration and compliant device requirement.',
+          'Adjust sign-in frequency in Conditional Access -> Session.',
+          'Verify token lifetimes and remember MFA settings.',
+          'Check app-specific settings (e.g., legacy auth).',
+        ],
+        tags: ['mfa', 'conditional-access', 'token'],
+      },
+      {
+        id: cryptoRandomId(),
+        title: 'Suspicious inbox rules and forwarding',
+        category: 'Security',
+        description: 'Compromised mailbox with malicious rules forwarding mail.',
+        steps: [
+          'Block user sign-in and require password reset.',
+          'Remove malicious forwarding/inbox rules.',
+          'Review audit logs and sign-ins for IP anomalies.',
+          'Enable security defaults or CA; enforce MFA.',
+        ],
+        tags: ['compromise', 'forwarding', 'rules', 'mfa'],
+      },
+    ];
+  }
+
+  function cryptoRandomId() {
+    // Fallback if crypto not available
+    if (window.crypto?.getRandomValues) {
+      const buf = new Uint32Array(4);
+      window.crypto.getRandomValues(buf);
+      return Array.from(buf).map((n) => n.toString(16)).join('');
+    }
+    return Math.random().toString(16).slice(2) + Date.now().toString(16);
+  }
+
+  /** Rendering */
+  let issues = loadIssues();
+  let activeCategory = 'all';
+  let query = '';
+  let editingId = null;
+
+  const normalize = (s) => (s || '').toLowerCase();
+
+  function renderIssues() {
+    if (!issueListEl) return;
+    const q = normalize(query);
+    const list = issues.filter((it) => {
+      const inCategory = activeCategory === 'all' || it.category === activeCategory;
+      if (!q) return inCategory;
+      const hay = [
+        it.title,
+        it.category,
+        it.description,
+        ...(it.steps || []),
+        ...(it.tags || []),
+      ].join(' ').toLowerCase();
+      return inCategory && hay.includes(q);
+    });
+
+    if (list.length === 0) {
+      issueListEl.innerHTML = `<div class="empty-state">No issues found. Try different keywords or category.</div>`;
+      return;
+    }
+
+    issueListEl.innerHTML = list.map(issueToHtml).join('');
+    // Attach expand/copy listeners
+    list.forEach((it) => attachIssueHandlers(it.id));
+  }
+
+  function issueToHtml(it) {
+    const tags = (it.tags || []).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('');
+    const refs = (it.refs || [])
+      .map((r) => `<a href="${encodeURI(r.url)}" target="_blank" rel="noopener">${escapeHtml(r.label)}</a>`) 
+      .join(' · ');
+    const steps = (it.steps || [])
+      .map((s, i) => `<li><span class="muted">${i + 1}.</span> ${escapeHtml(s)}</li>`) 
+      .join('');
+
+    return `
+      <article class="issue-card" id="issue-${it.id}">
+        <div class="issue-header">
+          <div>
+            <h3 class="issue-title">${escapeHtml(it.title)}</h3>
+            <div class="issue-meta">${escapeHtml(it.category)}</div>
+          </div>
+          <div class="issue-actions">
+            <button class="small-btn" data-action="toggle" data-id="${it.id}">Details</button>
+            <button class="small-btn" data-action="edit" data-id="${it.id}">Edit</button>
+            <button class="small-btn primary" data-action="copy" data-id="${it.id}">Copy steps</button>
+          </div>
+        </div>
+        <div class="issue-body" hidden>
+          <p>${escapeHtml(it.description)}</p>
+          ${steps ? `<ol>${steps}</ol>` : ''}
+          ${tags ? `<div class="issue-tags">${tags}</div>` : ''}
+          ${refs ? `<p class="issue-refs">${refs}</p>` : ''}
+        </div>
+      </article>
+    `;
+  }
+
+  function attachIssueHandlers(id) {
+    const rootEl = document.getElementById(`issue-${id}`);
+    if (!rootEl) return;
+    const toggleBtn = rootEl.querySelector('[data-action="toggle"]');
+    const copyBtn = rootEl.querySelector('[data-action="copy"]');
+    const editBtn = rootEl.querySelector('[data-action="edit"]');
+    const body = rootEl.querySelector('.issue-body');
+    toggleBtn?.addEventListener('click', () => {
+      if (!body) return;
+      const isHidden = body.hasAttribute('hidden');
+      if (isHidden) body.removeAttribute('hidden');
+      else body.setAttribute('hidden', '');
+    });
+    copyBtn?.addEventListener('click', async () => {
+      const issue = issues.find((x) => x.id === id);
+      if (!issue) return;
+      const text = formatIssueForCopy(issue);
+      try {
+        await navigator.clipboard.writeText(text);
+        copyBtn.textContent = 'Copied';
+        setTimeout(() => (copyBtn.textContent = 'Copy steps'), 1200);
+      } catch {}
+    });
+    editBtn?.addEventListener('click', () => {
+      openModalForEdit(id);
+    });
+  }
+
+  function formatIssueForCopy(it) {
+    const lines = [
+      `Title: ${it.title}`,
+      `Category: ${it.category}`,
+      `Description: ${it.description}`,
+      `Steps:`,
+      ...(it.steps || []).map((s, i) => `${i + 1}. ${s}`),
+      it.tags?.length ? `Tags: ${it.tags.join(', ')}` : '',
+      it.refs?.length ? `Refs: ${it.refs.map((r) => `${r.label} <${r.url}>`).join(' | ')}` : '',
+    ].filter(Boolean);
+    return lines.join('\n');
+  }
+
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
+  // Bind controls
+  searchInput?.addEventListener('input', (e) => {
+    query = e.target.value;
+    renderIssues();
+  });
+
+  filterChips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      filterChips.forEach((c) => c.classList.remove('active'));
+      chip.classList.add('active');
+      activeCategory = chip.dataset.category || 'all';
+      renderIssues();
+    });
+  });
+
+  // Initial render if section exists
+  if (issueListEl) {
+    renderIssues();
+  }
+
+  // Modal helpers
+  function openModal() {
+    if (!modal) return;
+    modal.removeAttribute('hidden');
+  }
+  function closeModal() {
+    if (!modal) return;
+    modal.setAttribute('hidden', '');
+    issueForm?.reset();
+    editingId = null;
+    deleteBtn?.setAttribute('hidden', '');
+  }
+  function openModalForAdd() {
+    if (!modalTitle) return;
+    modalTitle.textContent = 'Add issue';
+    openModal();
+  }
+  function openModalForEdit(id) {
+    if (!modalTitle || !issueForm) return;
+    const it = issues.find((x) => x.id === id);
+    if (!it) return;
+    editingId = id;
+    modalTitle.textContent = 'Edit issue';
+    issueForm.elements['id'].value = it.id;
+    issueForm.elements['title'].value = it.title;
+    issueForm.elements['category'].value = it.category;
+    issueForm.elements['description'].value = it.description || '';
+    issueForm.elements['steps'].value = (it.steps || []).join('\n');
+    issueForm.elements['tags'].value = (it.tags || []).join(', ');
+    issueForm.elements['refs'].value = (it.refs || [])
+      .map((r) => `${r.label}|${r.url}`)
+      .join('\n');
+    deleteBtn?.removeAttribute('hidden');
+    openModal();
+  }
+
+  // Wire modal events
+  addIssueBtn?.addEventListener('click', openModalForAdd);
+  modalClose?.addEventListener('click', closeModal);
+  modal?.addEventListener('click', (e) => {
+    const target = e.target;
+    if (target?.dataset?.close === 'modal') closeModal();
+  });
+
+  issueForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const formData = new FormData(form);
+    const id = (formData.get('id') || '').toString();
+    const title = (formData.get('title') || '').toString().trim();
+    const category = (formData.get('category') || '').toString();
+    const description = (formData.get('description') || '').toString().trim();
+    const steps = (formData.get('steps') || '').toString().split(/\r?\n/).map((s) => s.replace(/^\d+\.\s*/, '').trim()).filter(Boolean);
+    const tags = (formData.get('tags') || '').toString().split(',').map((s) => s.trim()).filter(Boolean);
+    const refs = (formData.get('refs') || '').toString().split(/\r?\n/).map((line) => {
+      const [label, url] = line.split('|').map((s) => (s || '').trim());
+      if (!label || !url) return null;
+      return { label, url };
+    }).filter(Boolean);
+
+    if (!title) return;
+
+    if (editingId && id === editingId) {
+      // Update
+      issues = issues.map((it) => it.id === id ? { ...it, title, category, description, steps, tags, refs } : it);
+    } else {
+      // Create
+      const newIssue = { id: cryptoRandomId(), title, category, description, steps, tags, refs };
+      issues = [newIssue, ...issues];
+    }
+    saveIssues(issues);
+    renderIssues();
+    closeModal();
+  });
+
+  deleteBtn?.addEventListener('click', () => {
+    if (!editingId) return;
+    issues = issues.filter((it) => it.id !== editingId);
+    saveIssues(issues);
+    renderIssues();
+    closeModal();
+  });
+
+  // Import/Export
+  exportBtn?.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(issues, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'm365-issues.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  importBtn?.addEventListener('click', () => {
+    importFileInput?.click();
+  });
+  importFileInput?.addEventListener('change', () => {
+    const file = importFileInput.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        if (Array.isArray(parsed)) {
+          // Ensure each has id
+          const normalized = parsed.map((it) => ({
+            id: it.id || cryptoRandomId(),
+            title: String(it.title || 'Untitled'),
+            category: String(it.category || 'Outlook'),
+            description: String(it.description || ''),
+            steps: Array.isArray(it.steps) ? it.steps.map(String) : [],
+            tags: Array.isArray(it.tags) ? it.tags.map(String) : [],
+            refs: Array.isArray(it.refs) ? it.refs.map((r) => ({ label: String(r.label || ''), url: String(r.url || '') })).filter((r) => r.label && r.url) : [],
+          }));
+          issues = normalized;
+          saveIssues(issues);
+          renderIssues();
+        }
+      } catch {}
+      importFileInput.value = '';
+    };
+    reader.readAsText(file);
+  });
 })();

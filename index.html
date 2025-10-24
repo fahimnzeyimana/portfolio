@@ -30,6 +30,7 @@
           <a href="#experience">Experience</a>
           <a href="#education">Education</a>
           <a href="#certifications">Certifications</a>
+          <a href="#troubleshooting">Troubleshooting</a>
           <a href="#contact">Contact</a>
         </nav>
         <button id="theme-toggle" class="icon-btn" aria-label="Toggle theme" title="Toggle theme">
@@ -264,6 +265,90 @@
             <li>User Interface Design Workshop — Figma, Photoshop, Web Design (01/01/2022)</li>
             <li>Product Development & Innovation — ACCES Rwanda (01/01/2022)</li>
           </ul>
+        </div>
+      </section>
+
+      <!-- Troubleshooting Hub -->
+      <section id="troubleshooting" class="section">
+        <div class="container">
+          <h2>Microsoft 365 Troubleshooting</h2>
+          <p class="muted">Search and filter common issues across Outlook, Teams, OneDrive, SharePoint, Exchange, Licensing, and Entra ID.</p>
+
+          <div class="ts-controls">
+            <div class="search">
+              <input id="issue-search" type="search" placeholder="Search issues, symptoms, or error codes..." aria-label="Search issues" />
+            </div>
+            <div class="filter-row" role="tablist" aria-label="Categories">
+              <button class="filter-chip active" data-category="all" role="tab" aria-selected="true">All</button>
+              <button class="filter-chip" data-category="Outlook" role="tab">Outlook</button>
+              <button class="filter-chip" data-category="Teams" role="tab">Teams</button>
+              <button class="filter-chip" data-category="OneDrive" role="tab">OneDrive</button>
+              <button class="filter-chip" data-category="SharePoint" role="tab">SharePoint</button>
+              <button class="filter-chip" data-category="Exchange" role="tab">Exchange</button>
+              <button class="filter-chip" data-category="Licensing" role="tab">Licensing</button>
+              <button class="filter-chip" data-category="Entra ID" role="tab">Entra ID</button>
+              <button class="filter-chip" data-category="Security" role="tab">Security</button>
+            </div>
+            <div class="ts-actions">
+              <button id="btn-add-issue" class="btn primary small" type="button">Add issue</button>
+              <button id="btn-import" class="btn outline small" type="button">Import JSON</button>
+              <button id="btn-export" class="btn outline small" type="button">Export JSON</button>
+              <input id="import-file" type="file" accept="application/json,.json" hidden />
+            </div>
+          </div>
+
+          <div id="issue-list" class="issues-grid" aria-live="polite"></div>
+          
+          <!-- Modal for Add/Edit Issue -->
+          <div id="issue-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="issue-modal-title" hidden>
+            <div class="modal-backdrop" data-close="modal"></div>
+            <div class="modal-card card">
+              <header class="modal-header">
+                <h3 id="issue-modal-title">Add issue</h3>
+                <button id="modal-close" class="icon-btn" aria-label="Close modal" title="Close">✕</button>
+              </header>
+              <form id="issue-form" class="form-grid">
+                <input type="hidden" name="id" />
+                <div class="field">
+                  <label for="f-title">Title</label>
+                  <input id="f-title" name="title" type="text" required />
+                </div>
+                <div class="field">
+                  <label for="f-category">Category</label>
+                  <select id="f-category" name="category" required>
+                    <option value="Outlook">Outlook</option>
+                    <option value="Teams">Teams</option>
+                    <option value="OneDrive">OneDrive</option>
+                    <option value="SharePoint">SharePoint</option>
+                    <option value="Exchange">Exchange</option>
+                    <option value="Licensing">Licensing</option>
+                    <option value="Entra ID">Entra ID</option>
+                    <option value="Security">Security</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="f-description">Description</label>
+                  <textarea id="f-description" name="description" rows="3" placeholder="Short description of the symptoms and context..."></textarea>
+                </div>
+                <div class="field">
+                  <label for="f-steps">Steps (one per line)</label>
+                  <textarea id="f-steps" name="steps" rows="6" placeholder="1. Check service health\n2. Clear cache\n3. Validate Conditional Access"></textarea>
+                </div>
+                <div class="field">
+                  <label for="f-tags">Tags (comma separated)</label>
+                  <input id="f-tags" name="tags" type="text" placeholder="sync, cache, profile" />
+                </div>
+                <div class="field">
+                  <label for="f-refs">References (one per line: Label|https://url)</label>
+                  <textarea id="f-refs" name="refs" rows="3" placeholder="Microsoft Docs — Outlook|https://learn.microsoft.com/... "></textarea>
+                </div>
+                <div class="modal-actions">
+                  <button type="submit" class="btn primary">Save</button>
+                  <button type="button" id="btn-delete-issue" class="btn danger" hidden>Delete</button>
+                </div>
+              </form>
+            </div>
+          </div>
         </div>
       </section>
 
